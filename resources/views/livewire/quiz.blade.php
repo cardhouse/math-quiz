@@ -9,6 +9,7 @@ new class extends Component {
     public string $playerName = '';
 
     public string $screen = 'start'; // start, quiz, results
+    public string $operation = 'addition'; // addition, subtraction
     public int $currentQuestion = 0;
     public int $totalQuestions = 100;
     public int $timeLimit = 300; // 5 minutes in seconds
@@ -27,6 +28,55 @@ new class extends Component {
     public ?QuizResult $savedResult = null;
     public bool $nameSaved = false;
 
+    /**
+     * Get configuration for available operations
+     *
+     * @return array<string, array{symbol: string, label: string, description: string}>
+     */
+    public function getOperationsConfig(): array
+    {
+        return [
+            'addition' => [
+                'symbol' => '+',
+                'label' => 'Addition',
+                'description' => '100 addition problems in 5 minutes!',
+            ],
+            'subtraction' => [
+                'symbol' => '−',
+                'label' => 'Subtraction',
+                'description' => '100 subtraction problems in 5 minutes!',
+            ],
+        ];
+    }
+
+    /**
+     * Get the configuration for the current operation
+     *
+     * @return array{symbol: string, label: string, description: string}
+     */
+    public function getCurrentOperationConfig(): array
+    {
+        return $this->getOperationsConfig()[$this->operation];
+    }
+
+    /**
+     * Calculate the correct answer based on operation type
+     */
+    public function calculateAnswer(int $num1, int $num2): int
+    {
+        return match ($this->operation) {
+            'subtraction' => $num1 - $num2,
+            default => $num1 + $num2,
+        };
+    }
+
+    public function setOperation(string $operation): void
+    {
+        if (array_key_exists($operation, $this->getOperationsConfig())) {
+            $this->operation = $operation;
+        }
+    }
+
     public function startQuiz(): void
     {
         $this->generateQuestions();
@@ -40,9 +90,17 @@ new class extends Component {
     {
         $this->questions = [];
         for ($i = 0; $i < $this->totalQuestions; $i++) {
+            $num1 = random_int(0, 9);
+            $num2 = random_int(0, 9);
+
+            // For subtraction, ensure num1 >= num2 to avoid negative answers
+            if ($this->operation === 'subtraction' && $num1 < $num2) {
+                [$num1, $num2] = [$num2, $num1];
+            }
+
             $this->questions[] = [
-                'num1' => random_int(0, 9),
-                'num2' => random_int(0, 9),
+                'num1' => $num1,
+                'num2' => $num2,
                 'userAnswer' => null,
                 'correct' => null,
             ];
@@ -56,7 +114,7 @@ new class extends Component {
         }
 
         $question = $this->questions[$this->currentQuestion];
-        $correctAnswer = $question['num1'] + $question['num2'];
+        $correctAnswer = $this->calculateAnswer($question['num1'], $question['num2']);
         $userAnswer = (int) $answer;
 
         $this->questions[$this->currentQuestion]['userAnswer'] = $userAnswer;
@@ -65,8 +123,9 @@ new class extends Component {
         if ($userAnswer === $correctAnswer) {
             $this->correctCount++;
         } else {
+            $operationSymbol = $this->getCurrentOperationConfig()['symbol'];
             $this->wrongAnswers[] = [
-                'question' => "{$question['num1']} + {$question['num2']}",
+                'question' => "{$question['num1']} {$operationSymbol} {$question['num2']}",
                 'userAnswer' => $userAnswer,
                 'correctAnswer' => $correctAnswer,
             ];
@@ -94,6 +153,7 @@ new class extends Component {
 
         $this->savedResult = QuizResult::create([
             'player_name' => 'Anonymous',
+            'operation' => $this->operation,
             'correct_count' => $this->correctCount,
             'total_questions' => $this->currentQuestion,
             'time_taken_seconds' => $this->timeTaken,
@@ -126,6 +186,7 @@ new class extends Component {
             'savedResult',
             'playerName',
             'nameSaved',
+            'operation',
         ]);
         $this->screen = 'start';
     }
@@ -146,6 +207,7 @@ new class extends Component {
     public function getBestResultProperty(): ?QuizResult
     {
         return QuizResult::where('completed', true)
+            ->where('operation', $this->operation)
             ->orderBy('time_taken_seconds', 'asc')
             ->first();
     }
@@ -217,9 +279,23 @@ new class extends Component {
             <div class="w-full max-w-md">
                 <flux:card class="text-center">
                     <div class="mb-6">
-                        <div class="text-6xl mb-4">+</div>
-                        <flux:heading size="xl">Math Quiz</flux:heading>
-                        <flux:text class="mt-2">100 addition problems in 5 minutes!</flux:text>
+                        <flux:heading size="xl" class="mb-4">Math Quiz</flux:heading>
+
+                        {{-- Operation Type Selector --}}
+                        <div class="flex justify-center gap-3 mb-4">
+                            @foreach ($this->getOperationsConfig() as $opKey => $opConfig)
+                                <button
+                                    type="button"
+                                    wire:click="setOperation('{{ $opKey }}')"
+                                    class="flex flex-col items-center justify-center w-24 h-24 rounded-lg transition-all {{ $operation === $opKey ? 'bg-blue-500 text-white shadow-lg scale-105' : 'bg-zinc-100 dark:bg-zinc-700 hover:bg-zinc-200 dark:hover:bg-zinc-600' }}"
+                                >
+                                    <span class="text-4xl mb-1">{{ $opConfig['symbol'] }}</span>
+                                    <span class="text-xs font-medium">{{ $opConfig['label'] }}</span>
+                                </button>
+                            @endforeach
+                        </div>
+
+                        <flux:text class="mt-2">{{ $this->getCurrentOperationConfig()['description'] }}</flux:text>
                     </div>
 
                     <div class="space-y-4">
@@ -287,10 +363,11 @@ new class extends Component {
                 <div class="text-center">
                     @php
                         $q = $questions[$currentQuestion];
+                        $opSymbol = $this->getCurrentOperationConfig()['symbol'];
                     @endphp
                     <div class="text-7xl sm:text-8xl font-bold mb-8 tracking-wider">
                         <span>{{ $q['num1'] }}</span>
-                        <span class="text-blue-500 mx-2">+</span>
+                        <span class="text-blue-500 mx-2">{{ $opSymbol }}</span>
                         <span>{{ $q['num2'] }}</span>
                     </div>
                     <div class="text-5xl sm:text-6xl font-bold h-20 flex items-center justify-center bg-white dark:bg-zinc-800 rounded-xl shadow-inner min-w-32 mx-auto px-8">

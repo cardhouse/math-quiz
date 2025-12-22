@@ -21,6 +21,7 @@ class QuizResultFactory extends Factory
 
         return [
             'player_name' => fake()->firstName(),
+            'operation' => fake()->randomElement(['addition', 'subtraction']),
             'correct_count' => $correctCount,
             'total_questions' => $totalQuestions,
             'time_taken_seconds' => fake()->numberBetween(120, 300),

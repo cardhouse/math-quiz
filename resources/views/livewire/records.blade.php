@@ -82,7 +82,17 @@ new class extends Component {
                             <div class="flex-1">
                                 <flux:text class="font-semibold">{{ $result->player_name }}</flux:text>
                                 <flux:text size="sm" class="text-zinc-500">
-                                    {{ $result->created_at->format('M j, Y g:i A') }}
+                                    @php
+                                        $opSymbol = match($result->operation ?? 'addition') {
+                                            'subtraction' => '−',
+                                            default => '+',
+                                        };
+                                        $opLabel = match($result->operation ?? 'addition') {
+                                            'subtraction' => 'Subtraction',
+                                            default => 'Addition',
+                                        };
+                                    @endphp
+                                    {{ $opSymbol }} {{ $opLabel }} • {{ $result->created_at->format('M j, Y g:i A') }}
                                 </flux:text>
                             </div>
                             <div class="text-right">
@@ -116,6 +126,7 @@ new class extends Component {
                         <thead>
                             <tr class="border-b border-zinc-200 dark:border-zinc-700">
                                 <th class="text-left py-3 px-2 font-medium text-zinc-500">Name</th>
+                                <th class="text-center py-3 px-2 font-medium text-zinc-500">Type</th>
                                 <th class="text-center py-3 px-2 font-medium text-zinc-500">Score</th>
                                 <th class="text-center py-3 px-2 font-medium text-zinc-500">Time</th>
                                 <th class="text-center py-3 px-2 font-medium text-zinc-500">Status</th>
@@ -127,6 +138,15 @@ new class extends Component {
                                 <tr class="border-b border-zinc-100 dark:border-zinc-800">
                                     <td class="py-3 px-2">
                                         <flux:text class="font-medium">{{ $result->player_name }}</flux:text>
+                                    </td>
+                                    <td class="py-3 px-2 text-center">
+                                        @php
+                                            $opSymbol = match($result->operation ?? 'addition') {
+                                                'subtraction' => '−',
+                                                default => '+',
+                                            };
+                                        @endphp
+                                        <span class="text-xl">{{ $opSymbol }}</span>
                                     </td>
                                     <td class="py-3 px-2 text-center">
                                         <flux:text>
