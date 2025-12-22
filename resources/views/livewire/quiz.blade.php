@@ -254,7 +254,6 @@ new class extends Component {
                                     class="flex flex-col items-center justify-center w-24 h-24 {{ $operation === $op ? 'scale-105' : '' }}"
                                 >
                                     <span class="text-4xl mb-1">{{ $op->symbol() }}</span>
-                                    <span class="text-xs font-medium">{{ $op->label() }}</span>
                                 </flux:button>
                             @endforeach
                         </div>
