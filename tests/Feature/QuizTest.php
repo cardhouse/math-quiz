@@ -1,0 +1,309 @@
+<?php
+
+use App\Models\QuizResult;
+use Livewire\Volt\Volt;
+
+test('quiz page loads successfully', function () {
+    $this->get('/')->assertStatus(200);
+});
+
+test('records page loads successfully', function () {
+    $this->get('/records')->assertStatus(200);
+});
+
+test('quiz starts without requiring player name', function () {
+    Volt::test('quiz')
+        ->call('startQuiz')
+        ->assertSet('screen', 'quiz')
+        ->assertSet('playerName', '');
+});
+
+test('quiz generates 100 questions on start', function () {
+    Volt::test('quiz')
+        ->call('startQuiz')
+        ->assertSet('screen', 'quiz')
+        ->assertCount('questions', 100);
+});
+
+test('questions contain valid single digit numbers', function () {
+    $component = Volt::test('quiz')->call('startQuiz');
+
+    $questions = $component->get('questions');
+
+    foreach ($questions as $question) {
+        expect($question['num1'])->toBeGreaterThanOrEqual(0)->toBeLessThanOrEqual(9);
+        expect($question['num2'])->toBeGreaterThanOrEqual(0)->toBeLessThanOrEqual(9);
+    }
+});
+
+test('correct answer increments correct count', function () {
+    $component = Volt::test('quiz')->call('startQuiz');
+
+    $questions = $component->get('questions');
+    $firstQuestion = $questions[0];
+    $correctAnswer = $firstQuestion['num1'] + $firstQuestion['num2'];
+
+    $component
+        ->call('submitAnswer', (string) $correctAnswer)
+        ->assertSet('correctCount', 1)
+        ->assertSet('currentQuestion', 1);
+});
+
+test('incorrect answer adds to wrong answers array', function () {
+    $component = Volt::test('quiz')->call('startQuiz');
+
+    $questions = $component->get('questions');
+    $firstQuestion = $questions[0];
+    $wrongAnswer = $firstQuestion['num1'] + $firstQuestion['num2'] + 1; // intentionally wrong
+
+    $component
+        ->call('submitAnswer', (string) $wrongAnswer)
+        ->assertSet('correctCount', 0)
+        ->assertSet('currentQuestion', 1)
+        ->assertCount('wrongAnswers', 1);
+});
+
+test('empty answer is not submitted', function () {
+    Volt::test('quiz')
+        ->call('startQuiz')
+        ->call('submitAnswer', '')
+        ->assertSet('currentQuestion', 0);
+});
+
+test('quiz finishes when all questions answered', function () {
+    $component = Volt::test('quiz')
+        ->call('startQuiz');
+
+    // Answer all 100 questions
+    $questions = $component->get('questions');
+    foreach ($questions as $question) {
+        $answer = $question['num1'] + $question['num2'];
+        $component->call('submitAnswer', (string) $answer);
+    }
+
+    $component
+        ->assertSet('screen', 'results')
+        ->assertSet('completed', true)
+        ->assertSet('correctCount', 100);
+
+    // Verify result was saved to database as Anonymous
+    $this->assertDatabaseHas('quiz_results', [
+        'player_name' => 'Anonymous',
+        'correct_count' => 100,
+        'total_questions' => 100,
+        'completed' => true,
+    ]);
+});
+
+test('time up ends quiz with incomplete status', function () {
+    $component = Volt::test('quiz')
+        ->call('startQuiz');
+
+    // Answer only 10 questions
+    $questions = $component->get('questions');
+    for ($i = 0; $i < 10; $i++) {
+        $answer = $questions[$i]['num1'] + $questions[$i]['num2'];
+        $component->call('submitAnswer', (string) $answer);
+    }
+
+    $component
+        ->call('timeUp')
+        ->assertSet('screen', 'results')
+        ->assertSet('completed', false)
+        ->assertSet('currentQuestion', 10);
+
+    $this->assertDatabaseHas('quiz_results', [
+        'player_name' => 'Anonymous',
+        'total_questions' => 10,
+        'completed' => false,
+    ]);
+});
+
+test('play again resets quiz state', function () {
+    $component = Volt::test('quiz')
+        ->call('startQuiz')
+        ->call('submitAnswer', '5')
+        ->call('timeUp')
+        ->set('playerName', 'TestPlayer')
+        ->call('savePlayerName')
+        ->call('playAgain');
+
+    $component
+        ->assertSet('screen', 'start')
+        ->assertSet('currentQuestion', 0)
+        ->assertSet('correctCount', 0)
+        ->assertSet('playerName', '')
+        ->assertSet('nameSaved', false)
+        ->assertCount('wrongAnswers', 0)
+        ->assertCount('questions', 0);
+});
+
+test('player name is validated for max length when saving', function () {
+    $longName = str_repeat('a', 51);
+
+    $component = Volt::test('quiz')
+        ->call('startQuiz');
+
+    // Answer one question to be able to finish
+    $questions = $component->get('questions');
+    $component->call('submitAnswer', (string) ($questions[0]['num1'] + $questions[0]['num2']));
+    $component->call('timeUp');
+
+    // Try to save with a name that's too long
+    $component
+        ->set('playerName', $longName)
+        ->call('savePlayerName')
+        ->assertHasErrors(['playerName' => 'max']);
+});
+
+test('player name can be saved after quiz completion', function () {
+    $component = Volt::test('quiz')
+        ->call('startQuiz');
+
+    // Answer one question then time up
+    $questions = $component->get('questions');
+    $component->call('submitAnswer', (string) ($questions[0]['num1'] + $questions[0]['num2']));
+    $component->call('timeUp');
+
+    // Initially saved as Anonymous
+    $this->assertDatabaseHas('quiz_results', [
+        'player_name' => 'Anonymous',
+    ]);
+
+    // Save player name
+    $component
+        ->set('playerName', 'Alice')
+        ->call('savePlayerName')
+        ->assertSet('nameSaved', true);
+
+    // Now updated in database
+    $this->assertDatabaseHas('quiz_results', [
+        'player_name' => 'Alice',
+    ]);
+});
+
+test('empty player name stays anonymous', function () {
+    $component = Volt::test('quiz')
+        ->call('startQuiz');
+
+    // Answer one question then time up
+    $questions = $component->get('questions');
+    $component->call('submitAnswer', (string) ($questions[0]['num1'] + $questions[0]['num2']));
+    $component->call('timeUp');
+
+    // Try to save with empty name - should not update
+    $component
+        ->set('playerName', '   ')
+        ->call('savePlayerName')
+        ->assertSet('nameSaved', false);
+
+    // Should still be Anonymous
+    $this->assertDatabaseHas('quiz_results', [
+        'player_name' => 'Anonymous',
+    ]);
+});
+
+test('best result is displayed on start screen', function () {
+    QuizResult::factory()->create([
+        'player_name' => 'Champion',
+        'completed' => true,
+        'correct_count' => 100,
+        'total_questions' => 100,
+        'time_taken_seconds' => 120,
+    ]);
+
+    Volt::test('quiz')
+        ->assertSee('Champion')
+        ->assertSee('2:00');
+});
+
+test('records page shows quiz results', function () {
+    QuizResult::factory()->create([
+        'player_name' => 'TestPlayer',
+        'correct_count' => 95,
+        'total_questions' => 100,
+    ]);
+
+    Volt::test('records')
+        ->assertSee('TestPlayer')
+        ->assertSee('95/100');
+});
+
+test('records page clears all records', function () {
+    QuizResult::factory()->count(5)->create();
+
+    expect(QuizResult::count())->toBe(5);
+
+    Volt::test('records')
+        ->call('clearAllRecords');
+
+    expect(QuizResult::count())->toBe(0);
+});
+
+test('wrong answers are cast to array', function () {
+    $wrongAnswers = [
+        ['question' => '5 + 3', 'userAnswer' => 7, 'correctAnswer' => 8],
+        ['question' => '9 + 2', 'userAnswer' => 10, 'correctAnswer' => 11],
+    ];
+
+    $result = QuizResult::factory()->create([
+        'wrong_answers' => $wrongAnswers,
+    ]);
+
+    expect($result->wrong_answers)->toBeArray()
+        ->and($result->wrong_answers)->toHaveCount(2)
+        ->and($result->wrong_answers[0]['question'])->toBe('5 + 3');
+});
+
+test('completed is cast to boolean', function () {
+    $result = QuizResult::factory()->create([
+        'completed' => 1,
+    ]);
+
+    expect($result->completed)->toBeBool()
+        ->and($result->completed)->toBeTrue();
+});
+
+test('factory creates valid quiz result', function () {
+    $result = QuizResult::factory()->create();
+
+    expect($result->player_name)->toBeString()
+        ->and($result->correct_count)->toBeGreaterThanOrEqual(0)
+        ->and($result->total_questions)->toBe(100)
+        ->and($result->time_taken_seconds)->toBeGreaterThan(0);
+});
+
+test('best times only shows perfect scores', function () {
+    // Create incomplete quiz with fast time
+    QuizResult::factory()->create([
+        'player_name' => 'Incomplete',
+        'completed' => false,
+        'correct_count' => 50,
+        'total_questions' => 50,
+        'time_taken_seconds' => 60,
+    ]);
+
+    // Create completed but not perfect quiz
+    QuizResult::factory()->create([
+        'player_name' => 'NotPerfect',
+        'completed' => true,
+        'correct_count' => 95,
+        'total_questions' => 100,
+        'time_taken_seconds' => 150,
+    ]);
+
+    // Create perfect score quiz
+    QuizResult::factory()->create([
+        'player_name' => 'Perfect',
+        'completed' => true,
+        'correct_count' => 100,
+        'total_questions' => 100,
+        'time_taken_seconds' => 180,
+    ]);
+
+    $component = Volt::test('records');
+    $bestTimes = $component->get('bestTimes');
+
+    expect($bestTimes)->toHaveCount(1);
+    expect($bestTimes->first()->player_name)->toBe('Perfect');
+});
