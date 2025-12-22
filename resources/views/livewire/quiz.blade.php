@@ -306,7 +306,7 @@ new class extends Component {
                         <button
                             type="button"
                             @click="appendNumber({{ $num }})"
-                            class="text-2xl py-6 font-bold rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-700 dark:hover:bg-zinc-600 transition-colors"
+                            class="text-2xl py-6 font-bold rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-700 dark:hover:bg-zinc-600 transition-colors touch-manipulation"
                         >
                             {{ $num }}
                         </button>
@@ -314,7 +314,7 @@ new class extends Component {
                     <button
                         type="button"
                         @click="backspace()"
-                        class="text-xl py-6 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-700 transition-colors flex items-center justify-center"
+                        class="text-xl py-6 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-700 transition-colors flex items-center justify-center touch-manipulation"
                     >
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="size-6">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M12 9.75 14.25 12m0 0 2.25 2.25M14.25 12l2.25-2.25M14.25 12 12 14.25m-2.58 4.92-6.374-6.375a1.125 1.125 0 0 1 0-1.59L9.42 4.83c.21-.211.497-.33.795-.33H19.5a2.25 2.25 0 0 1 2.25 2.25v10.5a2.25 2.25 0 0 1-2.25 2.25h-9.284c-.298 0-.585-.119-.795-.33Z" />
@@ -323,7 +323,7 @@ new class extends Component {
                     <button
                         type="button"
                         @click="appendNumber(0)"
-                        class="text-2xl py-6 font-bold rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-700 dark:hover:bg-zinc-600 transition-colors"
+                        class="text-2xl py-6 font-bold rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-700 dark:hover:bg-zinc-600 transition-colors touch-manipulation"
                     >
                         0
                     </button>
@@ -331,7 +331,7 @@ new class extends Component {
                         type="button"
                         @click="submit()"
                         :disabled="answer === ''"
-                        class="text-xl py-6 font-bold rounded-lg bg-blue-500 hover:bg-blue-600 text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
+                        class="text-xl py-6 font-bold rounded-lg bg-blue-500 hover:bg-blue-600 text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center touch-manipulation"
                     >
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="size-6">
                             <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
