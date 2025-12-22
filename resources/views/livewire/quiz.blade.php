@@ -595,7 +595,7 @@ new class extends Component {
                 <flux:text class="mt-2">Choose your game mode and customize your experience.</flux:text>
             </div>
 
-            <flux:radio.group wire:model.live="gameMode" label="Game Mode" variant="cards">
+            <flux:radio.group wire:model.live="gameMode" label="Game Mode" variant="cards" class="flex-col sm:flex-row">
                 <flux:radio value="classic" label="Classic (5 min)" description="Complete 100 problems in 5 minutes" />
                 <flux:radio value="time_attack" label="Time Attack" description="Race to finish with no time limit" />
                 <flux:radio value="custom" label="Custom Time" description="Set your own time limit" />
