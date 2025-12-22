@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\GameMode;
 use App\Enums\Operation;
 use App\Models\QuizResult;
 use Livewire\Attributes\Validate;
@@ -29,6 +30,35 @@ new class extends Component {
     public ?QuizResult $savedResult = null;
     public bool $nameSaved = false;
 
+    // Game mode settings
+    public GameMode $gameMode = GameMode::Classic;
+
+    #[Validate('required|integer|min:30|max:3600')]
+    public int $customTimeLimit = 300;
+
+    public bool $showSettingsModal = false;
+
+    public function mount(): void
+    {
+        // Load settings from session
+        $this->gameMode = GameMode::tryFrom(session('quiz.game_mode', 'classic')) ?? GameMode::Classic;
+        $this->customTimeLimit = session('quiz.custom_time_limit', 300);
+    }
+
+    public function saveSettings(): void
+    {
+        if ($this->gameMode === GameMode::Custom) {
+            $this->validate(['customTimeLimit' => 'required|integer|min:30|max:3600']);
+        }
+
+        session([
+            'quiz.game_mode' => $this->gameMode->value,
+            'quiz.custom_time_limit' => $this->customTimeLimit,
+        ]);
+
+        $this->showSettingsModal = false;
+    }
+
     /**
      * Get all available operations
      *
@@ -46,6 +76,9 @@ new class extends Component {
 
     public function startQuiz(): void
     {
+        // Set time limit based on game mode
+        $this->timeLimit = $this->gameMode->getTimeLimit($this->customTimeLimit);
+
         $this->generateQuestions();
         $this->startTime = time();
         $this->screen = 'quiz';
@@ -104,6 +137,11 @@ new class extends Component {
 
     public function timeUp(): void
     {
+        // Time Attack mode has no time limit, so ignore timeUp
+        if ($this->gameMode === GameMode::TimeAttack) {
+            return;
+        }
+
         if ($this->screen === 'quiz') {
             $this->finishQuiz(false);
         }
@@ -153,6 +191,9 @@ new class extends Component {
         ]);
         $this->operation = Operation::Addition;
         $this->screen = 'start';
+        // Game mode settings persist from session - reload them
+        $this->gameMode = GameMode::tryFrom(session('quiz.game_mode', 'classic')) ?? GameMode::Classic;
+        $this->customTimeLimit = session('quiz.custom_time_limit', 300);
     }
 
     public function getFormattedTimeTakenProperty(): string
@@ -181,11 +222,16 @@ new class extends Component {
     x-data="{
         answer: '',
         timeRemaining: {{ $timeLimit }},
+        elapsedTime: 0,
+        isTimeAttack: {{ $gameMode === App\Enums\GameMode::TimeAttack ? 'true' : 'false' }},
         timerInterval: null,
         formatTime(seconds) {
             const mins = Math.floor(seconds / 60);
             const secs = seconds % 60;
             return mins + ':' + secs.toString().padStart(2, '0');
+        },
+        getDisplayTime() {
+            return this.isTimeAttack ? this.elapsedTime : this.timeRemaining;
         },
         appendNumber(num) {
             if (this.answer.length < 2) {
@@ -215,15 +261,26 @@ new class extends Component {
         },
         startTimer() {
             this.timeRemaining = {{ $timeLimit }};
+            this.elapsedTime = 0;
+            this.isTimeAttack = {{ $gameMode === App\Enums\GameMode::TimeAttack ? 'true' : 'false' }};
             this.answer = '';
-            this.timerInterval = setInterval(() => {
-                if (this.timeRemaining > 0) {
-                    this.timeRemaining--;
-                } else {
-                    clearInterval(this.timerInterval);
-                    $wire.timeUp();
-                }
-            }, 1000);
+
+            if (this.isTimeAttack) {
+                // Time Attack: count UP from 0
+                this.timerInterval = setInterval(() => {
+                    this.elapsedTime++;
+                }, 1000);
+            } else {
+                // Classic/Custom: count DOWN from timeLimit
+                this.timerInterval = setInterval(() => {
+                    if (this.timeRemaining > 0) {
+                        this.timeRemaining--;
+                    } else {
+                        clearInterval(this.timerInterval);
+                        $wire.timeUp();
+                    }
+                }, 1000);
+            }
         },
         stopTimer() {
             if (this.timerInterval) {
@@ -235,8 +292,17 @@ new class extends Component {
     x-on:start-timer.window="startTimer()"
     x-on:keydown.window="handleKeydown($event)"
     x-init="$watch('$wire.screen', (value) => { if (value !== 'quiz') stopTimer(); })"
-    class="flex-1 flex flex-col"
+    class="flex-1 flex flex-col relative"
 >
+    {{-- Settings Button (visible on start screen) --}}
+    @if ($screen === 'start')
+        <div class="absolute top-4 right-4">
+            <flux:modal.trigger name="settings">
+                <flux:button variant="ghost" size="sm" icon="cog-6-tooth" />
+            </flux:modal.trigger>
+        </div>
+    @endif
+
     {{-- Start Screen --}}
     @if ($screen === 'start')
         <div class="flex-1 flex items-center justify-center p-4">
@@ -244,6 +310,7 @@ new class extends Component {
                 <flux:card class="text-center">
                     <div class="mb-6">
                         <flux:heading size="xl" class="mb-4">Math Quiz</flux:heading>
+                        <flux:badge size="sm" class="mb-4">{{ $gameMode->label() }}</flux:badge>
 
                         {{-- Operation Type Selector --}}
                         <div class="flex justify-center gap-3 mb-4">
@@ -300,12 +367,13 @@ new class extends Component {
                     <div
                         class="inline-flex items-center px-2.5 py-1 rounded-md text-sm font-medium transition-colors"
                         :class="{
-                            'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400': timeRemaining <= 60,
-                            'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400': timeRemaining > 60 && timeRemaining <= 120,
-                            'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400': timeRemaining > 120
+                            'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400': isTimeAttack,
+                            'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400': !isTimeAttack && timeRemaining <= 60,
+                            'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400': !isTimeAttack && timeRemaining > 60 && timeRemaining <= 120,
+                            'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400': !isTimeAttack && timeRemaining > 120
                         }"
                     >
-                        <span x-text="formatTime(timeRemaining)"></span>
+                        <span x-text="formatTime(getDisplayTime())"></span>
                     </div>
                     <flux:text size="sm">
                         {{ $currentQuestion + 1 }} / {{ $totalQuestions }}
@@ -489,4 +557,42 @@ new class extends Component {
             </div>
         </div>
     @endif
+
+    {{-- Settings Modal --}}
+    <flux:modal name="settings" class="md:w-96">
+        <div class="space-y-6">
+            <div>
+                <flux:heading size="lg">Quiz Settings</flux:heading>
+                <flux:text class="mt-2">Choose your game mode and customize your experience.</flux:text>
+            </div>
+
+            <flux:radio.group wire:model="gameMode" label="Game Mode" variant="cards">
+                <flux:radio value="classic" label="Classic (5 min)" description="Complete 100 problems in 5 minutes" />
+                <flux:radio value="time_attack" label="Time Attack" description="Race to finish with no time limit" />
+                <flux:radio value="custom" label="Custom Time" description="Set your own time limit" />
+            </flux:radio.group>
+
+            @if ($gameMode === App\Enums\GameMode::Custom)
+                <flux:field>
+                    <flux:label>Time Limit (seconds)</flux:label>
+                    <flux:input
+                        wire:model="customTimeLimit"
+                        type="number"
+                        min="30"
+                        max="3600"
+                        placeholder="300"
+                    />
+                    <flux:description>Enter time in seconds (30 - 3600)</flux:description>
+                    <flux:error name="customTimeLimit" />
+                </flux:field>
+            @endif
+
+            <div class="flex justify-end gap-2">
+                <flux:modal.close>
+                    <flux:button variant="ghost">Cancel</flux:button>
+                </flux:modal.close>
+                <flux:button wire:click="saveSettings" variant="primary">Save Settings</flux:button>
+            </div>
+        </div>
+    </flux:modal>
 </div>

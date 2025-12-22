@@ -470,3 +470,160 @@ test('best result is filtered by operation type', function () {
     $bestResult = $subtractionComponent->get('bestResult');
     expect($bestResult->player_name)->toBe('SubtractionChamp');
 });
+
+// ===== Game Mode Tests =====
+
+test('game mode defaults to classic', function () {
+    Volt::test('quiz')
+        ->assertSet('gameMode', \App\Enums\GameMode::Classic);
+});
+
+test('game mode can be changed to time attack', function () {
+    Volt::test('quiz')
+        ->set('gameMode', \App\Enums\GameMode::TimeAttack)
+        ->call('saveSettings')
+        ->assertSet('gameMode', \App\Enums\GameMode::TimeAttack);
+});
+
+test('game mode can be changed to custom', function () {
+    Volt::test('quiz')
+        ->set('gameMode', \App\Enums\GameMode::Custom)
+        ->call('saveSettings')
+        ->assertSet('gameMode', \App\Enums\GameMode::Custom);
+});
+
+test('game mode is persisted in session', function () {
+    Volt::test('quiz')
+        ->set('gameMode', \App\Enums\GameMode::TimeAttack)
+        ->call('saveSettings');
+
+    expect(session('quiz.game_mode'))->toBe('time_attack');
+});
+
+test('custom time limit is persisted in session', function () {
+    Volt::test('quiz')
+        ->set('gameMode', \App\Enums\GameMode::Custom)
+        ->set('customTimeLimit', 600)
+        ->call('saveSettings');
+
+    expect(session('quiz.custom_time_limit'))->toBe(600);
+});
+
+test('game mode persists across play again', function () {
+    $component = Volt::test('quiz')
+        ->set('gameMode', \App\Enums\GameMode::TimeAttack)
+        ->call('saveSettings')
+        ->call('startQuiz');
+
+    // End quiz via timeUp (which does nothing in time attack mode)
+    // So answer one question and call finishQuiz directly via timeUp mock
+    $questions = $component->get('questions');
+    $operation = $component->get('operation');
+    $answer = $operation->calculate($questions[0]['num1'], $questions[0]['num2']);
+    $component->call('submitAnswer', (string) $answer);
+
+    // Manually finish the quiz for testing
+    $component->set('screen', 'results');
+    $component->call('playAgain');
+
+    $component->assertSet('gameMode', \App\Enums\GameMode::TimeAttack);
+});
+
+test('classic mode uses 5 minute time limit', function () {
+    Volt::test('quiz')
+        ->set('gameMode', \App\Enums\GameMode::Classic)
+        ->call('saveSettings')
+        ->call('startQuiz')
+        ->assertSet('timeLimit', 300);
+});
+
+test('time attack mode has no time limit', function () {
+    Volt::test('quiz')
+        ->set('gameMode', \App\Enums\GameMode::TimeAttack)
+        ->call('saveSettings')
+        ->call('startQuiz')
+        ->assertSet('timeLimit', 0);
+});
+
+test('custom mode uses custom time limit', function () {
+    Volt::test('quiz')
+        ->set('gameMode', \App\Enums\GameMode::Custom)
+        ->set('customTimeLimit', 600)
+        ->call('saveSettings')
+        ->call('startQuiz')
+        ->assertSet('timeLimit', 600);
+});
+
+test('time up does not end quiz in time attack mode', function () {
+    $component = Volt::test('quiz')
+        ->set('gameMode', \App\Enums\GameMode::TimeAttack)
+        ->call('saveSettings')
+        ->call('startQuiz')
+        ->call('timeUp');
+
+    $component->assertSet('screen', 'quiz'); // Still on quiz screen
+});
+
+test('time up ends quiz in classic mode', function () {
+    Volt::test('quiz')
+        ->set('gameMode', \App\Enums\GameMode::Classic)
+        ->call('saveSettings')
+        ->call('startQuiz')
+        ->call('timeUp')
+        ->assertSet('screen', 'results');
+});
+
+test('time up ends quiz in custom mode', function () {
+    Volt::test('quiz')
+        ->set('gameMode', \App\Enums\GameMode::Custom)
+        ->call('saveSettings')
+        ->call('startQuiz')
+        ->call('timeUp')
+        ->assertSet('screen', 'results');
+});
+
+test('time attack completes only when all questions answered', function () {
+    $component = Volt::test('quiz')
+        ->set('gameMode', \App\Enums\GameMode::TimeAttack)
+        ->call('saveSettings')
+        ->call('startQuiz');
+
+    // Answer all 100 questions
+    $questions = $component->get('questions');
+    $operation = $component->get('operation');
+    foreach ($questions as $question) {
+        $answer = $operation->calculate($question['num1'], $question['num2']);
+        $component->call('submitAnswer', (string) $answer);
+    }
+
+    $component
+        ->assertSet('screen', 'results')
+        ->assertSet('completed', true);
+});
+
+test('custom time limit must be at least 30 seconds', function () {
+    Volt::test('quiz')
+        ->set('gameMode', \App\Enums\GameMode::Custom)
+        ->set('customTimeLimit', 10)
+        ->call('saveSettings')
+        ->assertHasErrors(['customTimeLimit']);
+});
+
+test('custom time limit cannot exceed 3600 seconds', function () {
+    Volt::test('quiz')
+        ->set('gameMode', \App\Enums\GameMode::Custom)
+        ->set('customTimeLimit', 4000)
+        ->call('saveSettings')
+        ->assertHasErrors(['customTimeLimit']);
+});
+
+test('valid custom time limit saves successfully', function () {
+    Volt::test('quiz')
+        ->set('gameMode', \App\Enums\GameMode::Custom)
+        ->set('customTimeLimit', 180)
+        ->call('saveSettings')
+        ->assertHasNoErrors()
+        ->assertSet('customTimeLimit', 180);
+
+    expect(session('quiz.custom_time_limit'))->toBe(180);
+});
