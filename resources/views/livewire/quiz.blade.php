@@ -608,6 +608,7 @@ new class extends Component {
                         <flux:input
                             wire:model="customTimeMinutes"
                             type="number"
+                            inputmode="numeric"
                             min="1"
                             max="60"
                             placeholder="5"
