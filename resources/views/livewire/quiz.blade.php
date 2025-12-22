@@ -36,6 +36,9 @@ new class extends Component {
     #[Validate('required|integer|min:30|max:3600')]
     public int $customTimeLimit = 300;
 
+    #[Validate('required|integer|min:1|max:60')]
+    public int $customTimeMinutes = 5;
+
     public bool $showSettingsModal = false;
 
     public function mount(): void
@@ -43,12 +46,15 @@ new class extends Component {
         // Load settings from session
         $this->gameMode = GameMode::tryFrom(session('quiz.game_mode', 'classic')) ?? GameMode::Classic;
         $this->customTimeLimit = session('quiz.custom_time_limit', 300);
+        $this->customTimeMinutes = (int) ceil($this->customTimeLimit / 60);
     }
 
     public function saveSettings(): void
     {
         if ($this->gameMode === GameMode::Custom) {
-            $this->validate(['customTimeLimit' => 'required|integer|min:30|max:3600']);
+            $this->validate(['customTimeMinutes' => 'required|integer|min:1|max:60']);
+            // Convert minutes to seconds
+            $this->customTimeLimit = $this->customTimeMinutes * 60;
         }
 
         session([
@@ -56,7 +62,19 @@ new class extends Component {
             'quiz.custom_time_limit' => $this->customTimeLimit,
         ]);
 
-        $this->showSettingsModal = false;
+        $this->modal('settings')->close();
+    }
+
+    /**
+     * Get the time limit in minutes for display
+     */
+    public function getTimeLimitMinutesProperty(): int
+    {
+        return match ($this->gameMode) {
+            GameMode::Classic => 5,
+            GameMode::TimeAttack => 0,
+            GameMode::Custom => $this->customTimeMinutes,
+        };
     }
 
     /**
@@ -194,6 +212,7 @@ new class extends Component {
         // Game mode settings persist from session - reload them
         $this->gameMode = GameMode::tryFrom(session('quiz.game_mode', 'classic')) ?? GameMode::Classic;
         $this->customTimeLimit = session('quiz.custom_time_limit', 300);
+        $this->customTimeMinutes = (int) ceil($this->customTimeLimit / 60);
     }
 
     public function getFormattedTimeTakenProperty(): string
@@ -310,7 +329,11 @@ new class extends Component {
                 <flux:card class="text-center">
                     <div class="mb-6">
                         <flux:heading size="xl" class="mb-4">Math Quiz</flux:heading>
-                        <flux:badge size="sm" class="mb-4">{{ $gameMode->label() }}</flux:badge>
+                        <flux:modal.trigger name="settings">
+                            <flux:badge size="sm" class="mb-4 cursor-pointer hover:opacity-80 transition-opacity">
+                                {{ $gameMode->label() }}
+                            </flux:badge>
+                        </flux:modal.trigger>
 
                         {{-- Operation Type Selector --}}
                         <div class="flex justify-center gap-3 mb-4">
@@ -325,7 +348,13 @@ new class extends Component {
                             @endforeach
                         </div>
 
-                        <flux:text class="mt-2">{{ $operation->description() }}</flux:text>
+                        <flux:text class="mt-2">
+                            @if ($gameMode === App\Enums\GameMode::TimeAttack)
+                                100 {{ strtolower($operation->label()) }} problems, race to finish!
+                            @else
+                                100 {{ strtolower($operation->label()) }} problems in {{ $this->timeLimitMinutes }} {{ Str::plural('minute', $this->timeLimitMinutes) }}.
+                            @endif
+                        </flux:text>
                     </div>
 
                     <div class="space-y-4">
@@ -566,7 +595,7 @@ new class extends Component {
                 <flux:text class="mt-2">Choose your game mode and customize your experience.</flux:text>
             </div>
 
-            <flux:radio.group wire:model="gameMode" label="Game Mode" variant="cards">
+            <flux:radio.group wire:model.live="gameMode" label="Game Mode" variant="cards">
                 <flux:radio value="classic" label="Classic (5 min)" description="Complete 100 problems in 5 minutes" />
                 <flux:radio value="time_attack" label="Time Attack" description="Race to finish with no time limit" />
                 <flux:radio value="custom" label="Custom Time" description="Set your own time limit" />
@@ -574,16 +603,20 @@ new class extends Component {
 
             @if ($gameMode === App\Enums\GameMode::Custom)
                 <flux:field>
-                    <flux:label>Time Limit (seconds)</flux:label>
-                    <flux:input
-                        wire:model="customTimeLimit"
-                        type="number"
-                        min="30"
-                        max="3600"
-                        placeholder="300"
-                    />
-                    <flux:description>Enter time in seconds (30 - 3600)</flux:description>
-                    <flux:error name="customTimeLimit" />
+                    <flux:label>Time Limit</flux:label>
+                    <flux:input.group>
+                        <flux:input
+                            wire:model="customTimeMinutes"
+                            type="number"
+                            min="1"
+                            max="60"
+                            placeholder="5"
+                            class="w-20"
+                        />
+                        <flux:input.group.suffix>minutes</flux:input.group.suffix>
+                    </flux:input.group>
+                    <flux:description>Choose between 1 and 60 minutes</flux:description>
+                    <flux:error name="customTimeMinutes" />
                 </flux:field>
             @endif
 

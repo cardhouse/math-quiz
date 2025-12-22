@@ -503,7 +503,7 @@ test('game mode is persisted in session', function () {
 test('custom time limit is persisted in session', function () {
     Volt::test('quiz')
         ->set('gameMode', \App\Enums\GameMode::Custom)
-        ->set('customTimeLimit', 600)
+        ->set('customTimeMinutes', 10) // 10 minutes = 600 seconds
         ->call('saveSettings');
 
     expect(session('quiz.custom_time_limit'))->toBe(600);
@@ -548,7 +548,7 @@ test('time attack mode has no time limit', function () {
 test('custom mode uses custom time limit', function () {
     Volt::test('quiz')
         ->set('gameMode', \App\Enums\GameMode::Custom)
-        ->set('customTimeLimit', 600)
+        ->set('customTimeMinutes', 10) // 10 minutes = 600 seconds
         ->call('saveSettings')
         ->call('startQuiz')
         ->assertSet('timeLimit', 600);
@@ -601,26 +601,26 @@ test('time attack completes only when all questions answered', function () {
         ->assertSet('completed', true);
 });
 
-test('custom time limit must be at least 30 seconds', function () {
+test('custom time limit must be at least 1 minute', function () {
     Volt::test('quiz')
         ->set('gameMode', \App\Enums\GameMode::Custom)
-        ->set('customTimeLimit', 10)
+        ->set('customTimeMinutes', 0)
         ->call('saveSettings')
-        ->assertHasErrors(['customTimeLimit']);
+        ->assertHasErrors(['customTimeMinutes']);
 });
 
-test('custom time limit cannot exceed 3600 seconds', function () {
+test('custom time limit cannot exceed 60 minutes', function () {
     Volt::test('quiz')
         ->set('gameMode', \App\Enums\GameMode::Custom)
-        ->set('customTimeLimit', 4000)
+        ->set('customTimeMinutes', 65)
         ->call('saveSettings')
-        ->assertHasErrors(['customTimeLimit']);
+        ->assertHasErrors(['customTimeMinutes']);
 });
 
 test('valid custom time limit saves successfully', function () {
     Volt::test('quiz')
         ->set('gameMode', \App\Enums\GameMode::Custom)
-        ->set('customTimeLimit', 180)
+        ->set('customTimeMinutes', 3) // 3 minutes = 180 seconds
         ->call('saveSettings')
         ->assertHasNoErrors()
         ->assertSet('customTimeLimit', 180);
