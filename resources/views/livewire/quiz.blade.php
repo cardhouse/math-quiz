@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\Operation;
 use App\Models\QuizResult;
 use Livewire\Attributes\Validate;
 use Livewire\Volt\Component;
@@ -9,6 +10,7 @@ new class extends Component {
     public string $playerName = '';
 
     public string $screen = 'start'; // start, quiz, results
+    public Operation $operation = Operation::Addition;
     public int $currentQuestion = 0;
     public int $totalQuestions = 100;
     public int $timeLimit = 300; // 5 minutes in seconds
@@ -27,6 +29,21 @@ new class extends Component {
     public ?QuizResult $savedResult = null;
     public bool $nameSaved = false;
 
+    /**
+     * Get all available operations
+     *
+     * @return array<Operation>
+     */
+    public function getAvailableOperations(): array
+    {
+        return Operation::cases();
+    }
+
+    public function setOperation(string $operationValue): void
+    {
+        $this->operation = Operation::from($operationValue);
+    }
+
     public function startQuiz(): void
     {
         $this->generateQuestions();
@@ -40,9 +57,15 @@ new class extends Component {
     {
         $this->questions = [];
         for ($i = 0; $i < $this->totalQuestions; $i++) {
+            $num1 = random_int(0, 9);
+            $num2 = random_int(0, 9);
+
+            // Adjust numbers based on operation requirements
+            [$num1, $num2] = $this->operation->adjustNumbers($num1, $num2);
+
             $this->questions[] = [
-                'num1' => random_int(0, 9),
-                'num2' => random_int(0, 9),
+                'num1' => $num1,
+                'num2' => $num2,
                 'userAnswer' => null,
                 'correct' => null,
             ];
@@ -56,7 +79,7 @@ new class extends Component {
         }
 
         $question = $this->questions[$this->currentQuestion];
-        $correctAnswer = $question['num1'] + $question['num2'];
+        $correctAnswer = $this->operation->calculate($question['num1'], $question['num2']);
         $userAnswer = (int) $answer;
 
         $this->questions[$this->currentQuestion]['userAnswer'] = $userAnswer;
@@ -66,7 +89,7 @@ new class extends Component {
             $this->correctCount++;
         } else {
             $this->wrongAnswers[] = [
-                'question' => "{$question['num1']} + {$question['num2']}",
+                'question' => "{$question['num1']} {$this->operation->symbol()} {$question['num2']}",
                 'userAnswer' => $userAnswer,
                 'correctAnswer' => $correctAnswer,
             ];
@@ -94,6 +117,7 @@ new class extends Component {
 
         $this->savedResult = QuizResult::create([
             'player_name' => 'Anonymous',
+            'operation' => $this->operation->value,
             'correct_count' => $this->correctCount,
             'total_questions' => $this->currentQuestion,
             'time_taken_seconds' => $this->timeTaken,
@@ -127,6 +151,7 @@ new class extends Component {
             'playerName',
             'nameSaved',
         ]);
+        $this->operation = Operation::Addition;
         $this->screen = 'start';
     }
 
@@ -146,6 +171,7 @@ new class extends Component {
     public function getBestResultProperty(): ?QuizResult
     {
         return QuizResult::where('completed', true)
+            ->where('operation', $this->operation->value)
             ->orderBy('time_taken_seconds', 'asc')
             ->first();
     }
@@ -217,9 +243,23 @@ new class extends Component {
             <div class="w-full max-w-md">
                 <flux:card class="text-center">
                     <div class="mb-6">
-                        <div class="text-6xl mb-4">+</div>
-                        <flux:heading size="xl">Math Quiz</flux:heading>
-                        <flux:text class="mt-2">100 addition problems in 5 minutes!</flux:text>
+                        <flux:heading size="xl" class="mb-4">Math Quiz</flux:heading>
+
+                        {{-- Operation Type Selector --}}
+                        <div class="flex justify-center gap-3 mb-4">
+                            @foreach ($this->getAvailableOperations() as $op)
+                                <flux:button
+                                    wire:click="setOperation('{{ $op->value }}')"
+                                    variant="{{ $operation === $op ? 'primary' : 'outline' }}"
+                                    class="flex flex-col items-center justify-center w-24 h-24 {{ $operation === $op ? 'scale-105' : '' }}"
+                                >
+                                    <span class="text-4xl mb-1">{{ $op->symbol() }}</span>
+                                    <span class="text-xs font-medium">{{ $op->label() }}</span>
+                                </flux:button>
+                            @endforeach
+                        </div>
+
+                        <flux:text class="mt-2">{{ $operation->description() }}</flux:text>
                     </div>
 
                     <div class="space-y-4">
@@ -290,7 +330,7 @@ new class extends Component {
                     @endphp
                     <div class="text-7xl sm:text-8xl font-bold mb-8 tracking-wider">
                         <span>{{ $q['num1'] }}</span>
-                        <span class="text-blue-500 mx-2">+</span>
+                        <span class="text-blue-500 mx-2">{{ $operation->symbol() }}</span>
                         <span>{{ $q['num2'] }}</span>
                     </div>
                     <div class="text-5xl sm:text-6xl font-bold h-20 flex items-center justify-center bg-white dark:bg-zinc-800 rounded-xl shadow-inner min-w-32 mx-auto px-8">

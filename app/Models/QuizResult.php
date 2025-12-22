@@ -12,6 +12,7 @@ class QuizResult extends Model
 
     protected $fillable = [
         'player_name',
+        'operation',
         'correct_count',
         'total_questions',
         'time_taken_seconds',

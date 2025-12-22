@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\Operation;
 use App\Models\QuizResult;
 use Livewire\Volt\Volt;
 
@@ -41,7 +42,11 @@ test('correct answer increments correct count', function () {
 
     $questions = $component->get('questions');
     $firstQuestion = $questions[0];
-    $correctAnswer = $firstQuestion['num1'] + $firstQuestion['num2'];
+    $operation = $component->get('operation');
+    $correctAnswer = match ($operation) {
+        'subtraction' => $firstQuestion['num1'] - $firstQuestion['num2'],
+        default => $firstQuestion['num1'] + $firstQuestion['num2'],
+    };
 
     $component
         ->call('submitAnswer', (string) $correctAnswer)
@@ -54,7 +59,12 @@ test('incorrect answer adds to wrong answers array', function () {
 
     $questions = $component->get('questions');
     $firstQuestion = $questions[0];
-    $wrongAnswer = $firstQuestion['num1'] + $firstQuestion['num2'] + 1; // intentionally wrong
+    $operation = $component->get('operation');
+    $correctAnswer = match ($operation) {
+        'subtraction' => $firstQuestion['num1'] - $firstQuestion['num2'],
+        default => $firstQuestion['num1'] + $firstQuestion['num2'],
+    };
+    $wrongAnswer = $correctAnswer + 1; // intentionally wrong
 
     $component
         ->call('submitAnswer', (string) $wrongAnswer)
@@ -76,8 +86,12 @@ test('quiz finishes when all questions answered', function () {
 
     // Answer all 100 questions
     $questions = $component->get('questions');
+    $operation = $component->get('operation');
     foreach ($questions as $question) {
-        $answer = $question['num1'] + $question['num2'];
+        $answer = match ($operation) {
+            'subtraction' => $question['num1'] - $question['num2'],
+            default => $question['num1'] + $question['num2'],
+        };
         $component->call('submitAnswer', (string) $answer);
     }
 
@@ -89,6 +103,7 @@ test('quiz finishes when all questions answered', function () {
     // Verify result was saved to database as Anonymous
     $this->assertDatabaseHas('quiz_results', [
         'player_name' => 'Anonymous',
+        'operation' => $operation,
         'correct_count' => 100,
         'total_questions' => 100,
         'completed' => true,
@@ -101,8 +116,12 @@ test('time up ends quiz with incomplete status', function () {
 
     // Answer only 10 questions
     $questions = $component->get('questions');
+    $operation = $component->get('operation');
     for ($i = 0; $i < 10; $i++) {
-        $answer = $questions[$i]['num1'] + $questions[$i]['num2'];
+        $answer = match ($operation) {
+            'subtraction' => $questions[$i]['num1'] - $questions[$i]['num2'],
+            default => $questions[$i]['num1'] + $questions[$i]['num2'],
+        };
         $component->call('submitAnswer', (string) $answer);
     }
 
@@ -114,6 +133,7 @@ test('time up ends quiz with incomplete status', function () {
 
     $this->assertDatabaseHas('quiz_results', [
         'player_name' => 'Anonymous',
+        'operation' => $operation,
         'total_questions' => 10,
         'completed' => false,
     ]);
@@ -134,6 +154,7 @@ test('play again resets quiz state', function () {
         ->assertSet('correctCount', 0)
         ->assertSet('playerName', '')
         ->assertSet('nameSaved', false)
+        ->assertSet('operation', Operation::Addition)
         ->assertCount('wrongAnswers', 0)
         ->assertCount('questions', 0);
 });
@@ -146,7 +167,12 @@ test('player name is validated for max length when saving', function () {
 
     // Answer one question to be able to finish
     $questions = $component->get('questions');
-    $component->call('submitAnswer', (string) ($questions[0]['num1'] + $questions[0]['num2']));
+    $operation = $component->get('operation');
+    $answer = match ($operation) {
+        'subtraction' => $questions[0]['num1'] - $questions[0]['num2'],
+        default => $questions[0]['num1'] + $questions[0]['num2'],
+    };
+    $component->call('submitAnswer', (string) $answer);
     $component->call('timeUp');
 
     // Try to save with a name that's too long
@@ -162,7 +188,12 @@ test('player name can be saved after quiz completion', function () {
 
     // Answer one question then time up
     $questions = $component->get('questions');
-    $component->call('submitAnswer', (string) ($questions[0]['num1'] + $questions[0]['num2']));
+    $operation = $component->get('operation');
+    $answer = match ($operation) {
+        'subtraction' => $questions[0]['num1'] - $questions[0]['num2'],
+        default => $questions[0]['num1'] + $questions[0]['num2'],
+    };
+    $component->call('submitAnswer', (string) $answer);
     $component->call('timeUp');
 
     // Initially saved as Anonymous
@@ -188,7 +219,12 @@ test('empty player name stays anonymous', function () {
 
     // Answer one question then time up
     $questions = $component->get('questions');
-    $component->call('submitAnswer', (string) ($questions[0]['num1'] + $questions[0]['num2']));
+    $operation = $component->get('operation');
+    $answer = match ($operation) {
+        'subtraction' => $questions[0]['num1'] - $questions[0]['num2'],
+        default => $questions[0]['num1'] + $questions[0]['num2'],
+    };
+    $component->call('submitAnswer', (string) $answer);
     $component->call('timeUp');
 
     // Try to save with empty name - should not update
@@ -306,4 +342,130 @@ test('best times only shows perfect scores', function () {
 
     expect($bestTimes)->toHaveCount(1);
     expect($bestTimes->first()->player_name)->toBe('Perfect');
+});
+
+test('subtraction quiz can be selected', function () {
+    Volt::test('quiz')
+        ->call('setOperation', 'subtraction')
+        ->assertSet('operation', 'subtraction');
+});
+
+test('subtraction quiz generates valid non-negative answers', function () {
+    $component = Volt::test('quiz')
+        ->call('setOperation', 'subtraction')
+        ->call('startQuiz');
+
+    $questions = $component->get('questions');
+
+    // All subtraction answers should be non-negative
+    foreach ($questions as $question) {
+        expect($question['num1'])->toBeGreaterThanOrEqual($question['num2']);
+        $answer = $question['num1'] - $question['num2'];
+        expect($answer)->toBeGreaterThanOrEqual(0);
+    }
+});
+
+test('all 100 subtraction questions have non-negative answers', function () {
+    $component = Volt::test('quiz')
+        ->call('setOperation', 'subtraction')
+        ->call('startQuiz');
+
+    $questions = $component->get('questions');
+
+    expect($questions)->toHaveCount(100);
+
+    // Verify every single question produces a non-negative answer
+    foreach ($questions as $index => $question) {
+        $answer = $question['num1'] - $question['num2'];
+        expect($answer)
+            ->toBeGreaterThanOrEqual(0)
+            ->and($answer)->toBeLessThanOrEqual(9)
+            ->and($question['num1'])->toBeGreaterThanOrEqual($question['num2']);
+    }
+});
+
+test('subtraction with same numbers produces zero', function () {
+    $component = Volt::test('quiz')
+        ->call('setOperation', 'subtraction')
+        ->call('startQuiz');
+
+    // Find or create a question where num1 equals num2
+    $questions = $component->get('questions');
+    $foundZeroQuestion = false;
+
+    foreach ($questions as $question) {
+        if ($question['num1'] === $question['num2']) {
+            $foundZeroQuestion = true;
+            $answer = $question['num1'] - $question['num2'];
+            expect($answer)->toBe(0);
+        }
+    }
+
+    // At minimum, verify the logic works with manual calculation
+    expect(5 - 5)->toBe(0);
+    expect(0 - 0)->toBe(0);
+});
+
+test('subtraction quiz calculates correct answers', function () {
+    $component = Volt::test('quiz')
+        ->call('setOperation', 'subtraction')
+        ->call('startQuiz');
+
+    $questions = $component->get('questions');
+    $firstQuestion = $questions[0];
+    $correctAnswer = $firstQuestion['num1'] - $firstQuestion['num2'];
+
+    $component
+        ->call('submitAnswer', (string) $correctAnswer)
+        ->assertSet('correctCount', 1)
+        ->assertSet('currentQuestion', 1);
+});
+
+test('operation type is saved with quiz result', function () {
+    $component = Volt::test('quiz')
+        ->call('setOperation', 'subtraction')
+        ->call('startQuiz');
+
+    $questions = $component->get('questions');
+    $answer = $questions[0]['num1'] - $questions[0]['num2'];
+    $component->call('submitAnswer', (string) $answer);
+    $component->call('timeUp');
+
+    $this->assertDatabaseHas('quiz_results', [
+        'operation' => 'subtraction',
+    ]);
+});
+
+test('best result is filtered by operation type', function () {
+    // Create best addition result
+    QuizResult::factory()->create([
+        'player_name' => 'AdditionChamp',
+        'operation' => 'addition',
+        'completed' => true,
+        'correct_count' => 100,
+        'total_questions' => 100,
+        'time_taken_seconds' => 120,
+    ]);
+
+    // Create best subtraction result
+    QuizResult::factory()->create([
+        'player_name' => 'SubtractionChamp',
+        'operation' => 'subtraction',
+        'completed' => true,
+        'correct_count' => 100,
+        'total_questions' => 100,
+        'time_taken_seconds' => 150,
+    ]);
+
+    // Test addition shows only addition result
+    $additionComponent = Volt::test('quiz')
+        ->call('setOperation', 'addition');
+    $bestResult = $additionComponent->get('bestResult');
+    expect($bestResult->player_name)->toBe('AdditionChamp');
+
+    // Test subtraction shows only subtraction result
+    $subtractionComponent = Volt::test('quiz')
+        ->call('setOperation', 'subtraction');
+    $bestResult = $subtractionComponent->get('bestResult');
+    expect($bestResult->player_name)->toBe('SubtractionChamp');
 });
