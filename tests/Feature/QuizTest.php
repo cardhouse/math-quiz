@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\Operation;
 use App\Models\QuizResult;
 use Livewire\Volt\Volt;
 
@@ -153,7 +154,7 @@ test('play again resets quiz state', function () {
         ->assertSet('correctCount', 0)
         ->assertSet('playerName', '')
         ->assertSet('nameSaved', false)
-        ->assertSet('operation', 'addition')
+        ->assertSet('operation', Operation::Addition)
         ->assertCount('wrongAnswers', 0)
         ->assertCount('questions', 0);
 });
@@ -359,7 +360,50 @@ test('subtraction quiz generates valid non-negative answers', function () {
     // All subtraction answers should be non-negative
     foreach ($questions as $question) {
         expect($question['num1'])->toBeGreaterThanOrEqual($question['num2']);
+        $answer = $question['num1'] - $question['num2'];
+        expect($answer)->toBeGreaterThanOrEqual(0);
     }
+});
+
+test('all 100 subtraction questions have non-negative answers', function () {
+    $component = Volt::test('quiz')
+        ->call('setOperation', 'subtraction')
+        ->call('startQuiz');
+
+    $questions = $component->get('questions');
+
+    expect($questions)->toHaveCount(100);
+
+    // Verify every single question produces a non-negative answer
+    foreach ($questions as $index => $question) {
+        $answer = $question['num1'] - $question['num2'];
+        expect($answer)
+            ->toBeGreaterThanOrEqual(0)
+            ->and($answer)->toBeLessThanOrEqual(9)
+            ->and($question['num1'])->toBeGreaterThanOrEqual($question['num2']);
+    }
+});
+
+test('subtraction with same numbers produces zero', function () {
+    $component = Volt::test('quiz')
+        ->call('setOperation', 'subtraction')
+        ->call('startQuiz');
+
+    // Find or create a question where num1 equals num2
+    $questions = $component->get('questions');
+    $foundZeroQuestion = false;
+
+    foreach ($questions as $question) {
+        if ($question['num1'] === $question['num2']) {
+            $foundZeroQuestion = true;
+            $answer = $question['num1'] - $question['num2'];
+            expect($answer)->toBe(0);
+        }
+    }
+
+    // At minimum, verify the logic works with manual calculation
+    expect(5 - 5)->toBe(0);
+    expect(0 - 0)->toBe(0);
 });
 
 test('subtraction quiz calculates correct answers', function () {

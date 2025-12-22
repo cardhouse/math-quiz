@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\Operation;
 use App\Models\QuizResult;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
@@ -83,16 +84,9 @@ new class extends Component {
                                 <flux:text class="font-semibold">{{ $result->player_name }}</flux:text>
                                 <flux:text size="sm" class="text-zinc-500">
                                     @php
-                                        $opSymbol = match($result->operation ?? 'addition') {
-                                            'subtraction' => '−',
-                                            default => '+',
-                                        };
-                                        $opLabel = match($result->operation ?? 'addition') {
-                                            'subtraction' => 'Subtraction',
-                                            default => 'Addition',
-                                        };
+                                        $op = Operation::from($result->operation ?? 'addition');
                                     @endphp
-                                    {{ $opSymbol }} {{ $opLabel }} • {{ $result->created_at->format('M j, Y g:i A') }}
+                                    {{ $op->symbol() }} {{ $op->label() }} • {{ $result->created_at->format('M j, Y g:i A') }}
                                 </flux:text>
                             </div>
                             <div class="text-right">
@@ -141,12 +135,9 @@ new class extends Component {
                                     </td>
                                     <td class="py-3 px-2 text-center">
                                         @php
-                                            $opSymbol = match($result->operation ?? 'addition') {
-                                                'subtraction' => '−',
-                                                default => '+',
-                                            };
+                                            $op = Operation::from($result->operation ?? 'addition');
                                         @endphp
-                                        <span class="text-xl">{{ $opSymbol }}</span>
+                                        <span class="text-xl">{{ $op->symbol() }}</span>
                                     </td>
                                     <td class="py-3 px-2 text-center">
                                         <flux:text>

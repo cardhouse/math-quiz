@@ -4,176 +4,159 @@ This guide explains how to extend the Math Quiz application with additional oper
 
 ## Overview
 
-The application is designed with extensibility in mind. Adding a new operation type requires updates to several key files, but the process is straightforward and follows a consistent pattern.
+The application uses an **enum-based architecture** for operations, making it clean, type-safe, and easy to extend. All operation logic is centralized in the `Operation` enum.
 
 ## Architecture
 
-The operation system is centralized in the quiz component (`resources/views/livewire/quiz.blade.php`). Each operation has:
+Operations are defined as an enum (`App\Enums\Operation`) with methods for:
 
-- **Symbol**: The visual character (e.g., `+`, `−`, `×`, `÷`)
-- **Label**: Human-readable name (e.g., "Addition", "Subtraction")
-- **Description**: Text shown on the start screen
-- **Calculation logic**: How to compute the correct answer
+- **symbol()**: The visual character (e.g., `+`, `−`, `×`, `÷`)
+- **label()**: Human-readable name (e.g., "Addition", "Subtraction")
+- **description()**: Text shown on the start screen
+- **calculate()**: How to compute the correct answer
+- **adjustNumbers()**: Pre-process numbers to ensure valid answers (e.g., no negatives for subtraction)
 
 ## Steps to Add a New Operation
 
-### 1. Update the Operations Configuration
+### 1. Add the Enum Case
 
-**File**: `resources/views/livewire/quiz.blade.php`
+**File**: `app/Enums/Operation.php`
 
-**Location**: Inside the `getOperationsConfig()` method (around line 36)
-
-Add your new operation to the array:
+Add your new operation case:
 
 ```php
-public function getOperationsConfig(): array
+enum Operation: string
 {
-    return [
-        'addition' => [
-            'symbol' => '+',
-            'label' => 'Addition',
-            'description' => '100 addition problems in 5 minutes!',
-        ],
-        'subtraction' => [
-            'symbol' => '−',
-            'label' => 'Subtraction',
-            'description' => '100 subtraction problems in 5 minutes!',
-        ],
-        'multiplication' => [  // ← Add this
-            'symbol' => '×',
-            'label' => 'Multiplication',
-            'description' => '100 multiplication problems in 5 minutes!',
-        ],
-    ];
+    case Addition = 'addition';
+    case Subtraction = 'subtraction';
+    case Multiplication = 'multiplication';  // ← Add this
 }
 ```
 
-### 2. Add Calculation Logic
+### 2. Add the Symbol
 
-**File**: `resources/views/livewire/quiz.blade.php`
-
-**Location**: Inside the `calculateAnswer()` method (around line 65)
-
-Add a case for your operation:
+Update the `symbol()` method:
 
 ```php
-public function calculateAnswer(int $num1, int $num2): int
+public function symbol(): string
 {
-    return match ($this->operation) {
-        'subtraction' => $num1 - $num2,
-        'multiplication' => $num1 * $num2,  // ← Add this
-        default => $num1 + $num2,
+    return match ($this) {
+        self::Addition => '+',
+        self::Subtraction => '−',
+        self::Multiplication => '×',  // ← Add this
     };
 }
 ```
 
-### 3. Handle Special Question Generation (Optional)
+### 3. Add the Label
 
-**File**: `resources/views/livewire/quiz.blade.php`
-
-**Location**: Inside the `generateQuestions()` method (around line 89)
-
-If your operation has special requirements for number generation, add logic here:
+Update the `label()` method:
 
 ```php
-public function generateQuestions(): void
+public function label(): string
 {
-    $this->questions = [];
-    for ($i = 0; $i < $this->totalQuestions; $i++) {
-        $num1 = random_int(0, 9);
-        $num2 = random_int(0, 9);
+    return match ($this) {
+        self::Addition => 'Addition',
+        self::Subtraction => 'Subtraction',
+        self::Multiplication => 'Multiplication',  // ← Add this
+    };
+}
+```
 
-        // For subtraction, ensure num1 >= num2 to avoid negative answers
-        if ($this->operation === 'subtraction' && $num1 < $num2) {
-            [$num1, $num2] = [$num2, $num1];
-        }
+### 4. Add the Description
 
-        // For division, ensure num1 is divisible by num2 (optional)
-        if ($this->operation === 'division') {
-            // Generate num2 first, then multiply to get num1
-            $num2 = random_int(1, 9); // Avoid division by zero
-            $quotient = random_int(1, 9);
-            $num1 = $num2 * $quotient;
-        }
+Update the `description()` method:
 
-        $this->questions[] = [
-            'num1' => $num1,
-            'num2' => $num2,
-            'userAnswer' => null,
-            'correct' => null,
-        ];
+```php
+public function description(): string
+{
+    return match ($this) {
+        self::Addition => '100 addition problems in 5 minutes!',
+        self::Subtraction => '100 subtraction problems in 5 minutes!',
+        self::Multiplication => '100 multiplication problems in 5 minutes!',  // ← Add this
+    };
+}
+```
+
+### 5. Add the Calculation Logic
+
+Update the `calculate()` method:
+
+```php
+public function calculate(int $num1, int $num2): int
+{
+    return match ($this) {
+        self::Addition => $num1 + $num2,
+        self::Subtraction => $num1 - $num2,
+        self::Multiplication => $num1 * $num2,  // ← Add this
+    };
+}
+```
+
+### 6. Add Number Adjustment Logic (If Needed)
+
+If your operation has special requirements for question generation, update the `adjustNumbers()` method:
+
+```php
+public function adjustNumbers(int $num1, int $num2): array
+{
+    // For subtraction, ensure num1 >= num2 to avoid negative results
+    if ($this === self::Subtraction && $num1 < $num2) {
+        return [$num2, $num1];
     }
+
+    // For division, ensure num1 is divisible by num2
+    if ($this === self::Division && $num2 !== 0) {
+        // Generate num2 first, then multiply to get num1
+        $quotient = random_int(1, 9);
+        return [$num2 * $quotient, $num2];
+    }
+
+    return [$num1, $num2];
 }
 ```
 
-### 4. Update the Records Display
+**Note**: If you need more control over number generation for your operation, you can modify the `generateQuestions()` method in `resources/views/livewire/quiz.blade.php`.
 
-**File**: `resources/views/livewire/records.blade.php`
+### 7. Update Tests
 
-**Location**: Two places - best times section (line 85) and table section (line 133)
-
-Add your operation symbol to the match statements:
+Add test cases for your new operation in `tests/Feature/QuizTest.php`:
 
 ```php
-@php
-    $opSymbol = match($result->operation ?? 'addition') {
-        'subtraction' => '−',
-        'multiplication' => '×',  // ← Add this
-        'division' => '÷',        // ← Add this
-        default => '+',
-    };
-@endphp
-```
+test('multiplication quiz can be selected', function () {
+    Volt::test('quiz')
+        ->call('setOperation', 'multiplication')
+        ->assertSet('operation', Operation::Multiplication);
+});
 
-And for the label:
-
-```php
-@php
-    $opLabel = match($result->operation ?? 'addition') {
-        'subtraction' => 'Subtraction',
-        'multiplication' => 'Multiplication',  // ← Add this
-        'division' => 'Division',              // ← Add this
-        default => 'Addition',
-    };
-@endphp
-```
-
-### 5. Update Factory (Optional)
-
-**File**: `database/factories/QuizResultFactory.php`
-
-**Location**: In the `definition()` method (around line 24)
-
-Add your operation to the random selection:
-
-```php
-'operation' => fake()->randomElement([
-    'addition',
-    'subtraction',
-    'multiplication',  // ← Add this
-    'division'         // ← Add this
-]),
-```
-
-### 6. Update Tests
-
-Add test cases for your new operation in:
-- `tests/Feature/QuizTest.php`
-
-Example test for multiplication:
-
-```php
-test('multiplication quiz generates correct answers', function () {
-    Livewire::test(Quiz::class)
+test('multiplication quiz calculates correct answers', function () {
+    $component = Volt::test('quiz')
         ->call('setOperation', 'multiplication')
         ->call('startQuiz');
 
-    $component = Livewire::test(Quiz::class);
-    $question = $component->questions[0];
-    $correctAnswer = $question['num1'] * $question['num2'];
+    $questions = $component->get('questions');
+    $firstQuestion = $questions[0];
+    $correctAnswer = $firstQuestion['num1'] * $firstQuestion['num2'];
 
-    $component->call('submitAnswer', (string) $correctAnswer)
-        ->assertSet('correctCount', 1);
+    $component
+        ->call('submitAnswer', (string) $correctAnswer)
+        ->assertSet('correctCount', 1)
+        ->assertSet('currentQuestion', 1);
+});
+
+test('operation type is saved with quiz result for multiplication', function () {
+    $component = Volt::test('quiz')
+        ->call('setOperation', 'multiplication')
+        ->call('startQuiz');
+
+    $questions = $component->get('questions');
+    $answer = $questions[0]['num1'] * $questions[0]['num2'];
+    $component->call('submitAnswer', (string) $answer);
+    $component->call('timeUp');
+
+    $this->assertDatabaseHas('quiz_results', [
+        'operation' => 'multiplication',
+    ]);
 });
 ```
 
@@ -181,35 +164,118 @@ test('multiplication quiz generates correct answers', function () {
 
 Here's a complete checklist for adding multiplication:
 
-- [ ] Add to `getOperationsConfig()` with symbol `×`
-- [ ] Add to `calculateAnswer()` with logic `$num1 * $num2`
-- [ ] (Optional) Add special generation logic in `generateQuestions()`
-- [ ] Update both match statements in `records.blade.php`
-- [ ] Add to factory's random element array
-- [ ] Write tests for multiplication quiz
-- [ ] Run Pint: `vendor/bin/pint --dirty`
-- [ ] Test manually in browser
-- [ ] Commit changes
+**File**: `app/Enums/Operation.php`
+
+```php
+enum Operation: string
+{
+    case Addition = 'addition';
+    case Subtraction = 'subtraction';
+    case Multiplication = 'multiplication';
+
+    public function symbol(): string
+    {
+        return match ($this) {
+            self::Addition => '+',
+            self::Subtraction => '−',
+            self::Multiplication => '×',
+        };
+    }
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::Addition => 'Addition',
+            self::Subtraction => 'Subtraction',
+            self::Multiplication => 'Multiplication',
+        };
+    }
+
+    public function description(): string
+    {
+        return match ($this) {
+            self::Addition => '100 addition problems in 5 minutes!',
+            self::Subtraction => '100 subtraction problems in 5 minutes!',
+            self::Multiplication => '100 multiplication problems in 5 minutes!',
+        };
+    }
+
+    public function calculate(int $num1, int $num2): int
+    {
+        return match ($this) {
+            self::Addition => $num1 + $num2,
+            self::Subtraction => $num1 - $num2,
+            self::Multiplication => $num1 * $num2,
+        };
+    }
+
+    public function adjustNumbers(int $num1, int $num2): array
+    {
+        if ($this === self::Subtraction && $num1 < $num2) {
+            return [$num2, $num1];
+        }
+
+        return [$num1, $num2];
+    }
+}
+```
+
+That's it! The UI, database, and all other components automatically work with the new operation.
+
+## What Happens Automatically
+
+Once you add an operation to the enum, the following happens automatically:
+
+✅ **Operation selector buttons** appear on the start screen
+✅ **Correct symbol** displays during the quiz
+✅ **Operation is saved** to the database with results
+✅ **Records page** shows the operation type
+✅ **Best times** are filtered by operation
+✅ **Wrong answers** display the correct operator
 
 ## Tips
 
 1. **Symbol Selection**: Use proper mathematical symbols (−, ×, ÷) rather than keyboard alternatives (-, *, /)
 2. **Answer Validation**: Ensure answers are always integers. For division, make sure num1 is evenly divisible by num2
-3. **Difficulty**: Keep operations appropriate for the 5-minute, 100-question format
-4. **Testing**: Always test edge cases (0, 1, 9) for your operation
+3. **Testing**: Test edge cases (0, 1, 9) for your operation
+4. **Answer Range**: Keep answers within reasonable bounds (0-81 for single digits)
 
 ## Files Modified Summary
 
 When adding a new operation, you'll typically modify:
 
-1. `resources/views/livewire/quiz.blade.php` (3 methods)
-2. `resources/views/livewire/records.blade.php` (2 match statements)
-3. `database/factories/QuizResultFactory.php` (optional)
-4. `tests/Feature/QuizTest.php` (add tests)
+1. `app/Enums/Operation.php` (5 methods - add one case to each)
+2. `tests/Feature/QuizTest.php` (add tests)
 
-That's it! The system handles the rest automatically, including:
-- Displaying the operation selector on the start screen
-- Showing the correct symbol during the quiz
-- Saving results to the database
-- Filtering best times by operation
-- Displaying operation type in records
+That's it! The enum-based architecture means:
+- No changes needed to UI components
+- No changes needed to database queries
+- No changes needed to the quiz logic
+- Everything is automatically type-safe and validated
+
+## Example: Adding Division
+
+```php
+// app/Enums/Operation.php
+case Division = 'division';
+
+// In symbol()
+self::Division => '÷',
+
+// In label()
+self::Division => 'Division',
+
+// In description()
+self::Division => '100 division problems in 5 minutes!',
+
+// In calculate()
+self::Division => (int)($num1 / $num2),
+
+// In adjustNumbers()
+if ($this === self::Division && $num2 !== 0) {
+    $quotient = random_int(1, 9);
+    return [$num2 * $quotient, $num2];
+}
+```
+
+The division example shows how to ensure answers are always whole numbers by generating the dividend as a multiple of the divisor.
