@@ -627,3 +627,294 @@ test('valid custom time limit saves successfully', function () {
 
     expect(session('quiz.custom_time_limit'))->toBe(180);
 });
+
+// ===== Records Filtering and Search Tests =====
+
+test('search filters results by player name', function () {
+    QuizResult::factory()->create(['player_name' => 'Alice']);
+    QuizResult::factory()->create(['player_name' => 'Bob']);
+    QuizResult::factory()->create(['player_name' => 'Charlie']);
+
+    Volt::test('records')
+        ->set('search', 'Alice')
+        ->assertSee('Alice')
+        ->assertDontSee('Bob')
+        ->assertDontSee('Charlie');
+});
+
+test('search is case insensitive', function () {
+    QuizResult::factory()->create(['player_name' => 'Alice']);
+    QuizResult::factory()->create(['player_name' => 'Bob']);
+
+    Volt::test('records')
+        ->set('search', 'alice')
+        ->assertSee('Alice')
+        ->assertDontSee('Bob');
+});
+
+test('search finds partial matches', function () {
+    QuizResult::factory()->create(['player_name' => 'Alexander']);
+    QuizResult::factory()->create(['player_name' => 'Alexandra']);
+    QuizResult::factory()->create(['player_name' => 'Bob']);
+
+    Volt::test('records')
+        ->set('search', 'Alex')
+        ->assertSee('Alexander')
+        ->assertSee('Alexandra')
+        ->assertDontSee('Bob');
+});
+
+test('operation filter shows only addition results', function () {
+    QuizResult::factory()->create([
+        'player_name' => 'AdditionPlayer',
+        'operation' => 'addition',
+    ]);
+    QuizResult::factory()->create([
+        'player_name' => 'SubtractionPlayer',
+        'operation' => 'subtraction',
+    ]);
+
+    Volt::test('records')
+        ->set('operationFilter', 'addition')
+        ->assertSee('AdditionPlayer')
+        ->assertDontSee('SubtractionPlayer');
+});
+
+test('operation filter shows only subtraction results', function () {
+    QuizResult::factory()->create([
+        'player_name' => 'AdditionPlayer',
+        'operation' => 'addition',
+    ]);
+    QuizResult::factory()->create([
+        'player_name' => 'SubtractionPlayer',
+        'operation' => 'subtraction',
+    ]);
+
+    Volt::test('records')
+        ->set('operationFilter', 'subtraction')
+        ->assertSee('SubtractionPlayer')
+        ->assertDontSee('AdditionPlayer');
+});
+
+test('sort by date descending shows newest first', function () {
+    $oldest = QuizResult::factory()->create([
+        'player_name' => 'First',
+        'created_at' => now()->subDays(2),
+    ]);
+    $middle = QuizResult::factory()->create([
+        'player_name' => 'Second',
+        'created_at' => now()->subDays(1),
+    ]);
+    $newest = QuizResult::factory()->create([
+        'player_name' => 'Third',
+        'created_at' => now(),
+    ]);
+
+    $component = Volt::test('records')
+        ->set('sortBy', 'date')
+        ->set('sortDirection', 'desc');
+
+    $results = $component->get('results');
+
+    expect($results->first()->id)->toBe($newest->id);
+    expect($results->last()->id)->toBe($oldest->id);
+});
+
+test('sort by date ascending shows oldest first', function () {
+    $oldest = QuizResult::factory()->create([
+        'player_name' => 'First',
+        'created_at' => now()->subDays(2),
+    ]);
+    $middle = QuizResult::factory()->create([
+        'player_name' => 'Second',
+        'created_at' => now()->subDays(1),
+    ]);
+    $newest = QuizResult::factory()->create([
+        'player_name' => 'Third',
+        'created_at' => now(),
+    ]);
+
+    $component = Volt::test('records')
+        ->set('sortBy', 'date')
+        ->set('sortDirection', 'asc');
+
+    $results = $component->get('results');
+
+    expect($results->first()->id)->toBe($oldest->id);
+    expect($results->last()->id)->toBe($newest->id);
+});
+
+test('sort by score descending prioritizes correct answers then time', function () {
+    $worst = QuizResult::factory()->create([
+        'player_name' => 'Worst',
+        'correct_count' => 50,
+        'time_taken_seconds' => 300,
+    ]);
+    $middle = QuizResult::factory()->create([
+        'player_name' => 'Middle',
+        'correct_count' => 75,
+        'time_taken_seconds' => 200,
+    ]);
+    $best = QuizResult::factory()->create([
+        'player_name' => 'Best',
+        'correct_count' => 100,
+        'time_taken_seconds' => 150,
+    ]);
+    $goodButSlow = QuizResult::factory()->create([
+        'player_name' => 'GoodButSlow',
+        'correct_count' => 100,
+        'time_taken_seconds' => 250,
+    ]);
+
+    $component = Volt::test('records')
+        ->set('sortBy', 'score')
+        ->set('sortDirection', 'desc');
+
+    $results = $component->get('results');
+
+    // Best score (100) with faster time should be first
+    expect($results[0]->id)->toBe($best->id);
+    // Same score (100) but slower should be second
+    expect($results[1]->id)->toBe($goodButSlow->id);
+    // Middle score should be third
+    expect($results[2]->id)->toBe($middle->id);
+    // Worst score should be last
+    expect($results[3]->id)->toBe($worst->id);
+});
+
+test('sort by score ascending shows worst scores first', function () {
+    $best = QuizResult::factory()->create([
+        'player_name' => 'Best',
+        'correct_count' => 100,
+        'time_taken_seconds' => 150,
+    ]);
+    $middle = QuizResult::factory()->create([
+        'player_name' => 'Middle',
+        'correct_count' => 75,
+        'time_taken_seconds' => 200,
+    ]);
+    $worst = QuizResult::factory()->create([
+        'player_name' => 'Worst',
+        'correct_count' => 50,
+        'time_taken_seconds' => 300,
+    ]);
+
+    $component = Volt::test('records')
+        ->set('sortBy', 'score')
+        ->set('sortDirection', 'asc');
+
+    $results = $component->get('results');
+
+    // Worst score should be first when ascending
+    expect($results->first()->id)->toBe($worst->id);
+    // Best score should be last
+    expect($results->last()->id)->toBe($best->id);
+});
+
+test('clear filters resets all filter values', function () {
+    QuizResult::factory()->create(['player_name' => 'Alice']);
+
+    $component = Volt::test('records')
+        ->set('search', 'Alice')
+        ->set('operationFilter', 'addition')
+        ->set('sortBy', 'score')
+        ->set('sortDirection', 'asc')
+        ->call('clearFilters');
+
+    $component
+        ->assertSet('search', '')
+        ->assertSet('operationFilter', '')
+        ->assertSet('sortBy', 'date')
+        ->assertSet('sortDirection', 'desc');
+});
+
+test('search and operation filter work together', function () {
+    QuizResult::factory()->create([
+        'player_name' => 'Alice',
+        'operation' => 'addition',
+    ]);
+    QuizResult::factory()->create([
+        'player_name' => 'Alice',
+        'operation' => 'subtraction',
+    ]);
+    QuizResult::factory()->create([
+        'player_name' => 'Bob',
+        'operation' => 'addition',
+    ]);
+
+    Volt::test('records')
+        ->set('search', 'Alice')
+        ->set('operationFilter', 'addition')
+        ->assertSee('Alice')
+        ->assertDontSee('Bob');
+});
+
+test('updating search resets pagination', function () {
+    QuizResult::factory()->count(15)->create();
+
+    $component = Volt::test('records');
+    $component->set('page', 2);
+
+    $component->set('search', 'test');
+
+    // Page should reset to 1 when search is updated
+    expect($component->get('page'))->toBe(1);
+});
+
+test('updating operation filter resets pagination', function () {
+    QuizResult::factory()->count(15)->create();
+
+    $component = Volt::test('records');
+    $component->set('page', 2);
+
+    $component->set('operationFilter', 'addition');
+
+    expect($component->get('page'))->toBe(1);
+});
+
+test('updating sort options resets pagination', function () {
+    QuizResult::factory()->count(15)->create();
+
+    $component = Volt::test('records');
+    $component->set('page', 2);
+
+    $component->set('sortBy', 'score');
+
+    expect($component->get('page'))->toBe(1);
+});
+
+test('empty search shows all results', function () {
+    QuizResult::factory()->create(['player_name' => 'Alice']);
+    QuizResult::factory()->create(['player_name' => 'Bob']);
+    QuizResult::factory()->create(['player_name' => 'Charlie']);
+
+    Volt::test('records')
+        ->set('search', '')
+        ->assertSee('Alice')
+        ->assertSee('Bob')
+        ->assertSee('Charlie');
+});
+
+test('no results message shown when filters match nothing', function () {
+    QuizResult::factory()->create(['player_name' => 'Alice', 'operation' => 'addition']);
+
+    Volt::test('records')
+        ->set('search', 'NonExistent')
+        ->assertSee('No results found matching your filters');
+});
+
+test('active filters badge shows search term', function () {
+    QuizResult::factory()->create(['player_name' => 'Alice']);
+
+    Volt::test('records')
+        ->set('search', 'Alice')
+        ->assertSee('Search: "Alice"');
+});
+
+test('active filters badge shows operation filter', function () {
+    QuizResult::factory()->create(['operation' => 'addition']);
+
+    Volt::test('records')
+        ->set('operationFilter', 'addition')
+        ->assertSee('Addition');
+});

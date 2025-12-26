@@ -10,6 +10,43 @@ use Livewire\WithPagination;
 new class extends Component {
     use WithPagination;
 
+    public string $search = '';
+
+    public string $operationFilter = '';
+
+    public string $sortBy = 'date';
+
+    public string $sortDirection = 'desc';
+
+    public function updatedSearch(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedOperationFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedSortBy(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedSortDirection(): void
+    {
+        $this->resetPage();
+    }
+
+    public function clearFilters(): void
+    {
+        $this->search = '';
+        $this->operationFilter = '';
+        $this->sortBy = 'date';
+        $this->sortDirection = 'desc';
+        $this->resetPage();
+    }
+
     public function clearAllRecords(): void
     {
         QuizResult::truncate();
@@ -21,7 +58,33 @@ new class extends Component {
      */
     public function getResultsProperty(): LengthAwarePaginator
     {
-        return QuizResult::orderBy('created_at', 'desc')->paginate(10);
+        $query = QuizResult::query();
+
+        // Apply search filter
+        if ($this->search !== '') {
+            $query->where('player_name', 'like', '%'.$this->search.'%');
+        }
+
+        // Apply operation filter
+        if ($this->operationFilter !== '') {
+            $query->where('operation', $this->operationFilter);
+        }
+
+        // Apply sorting
+        if ($this->sortBy === 'date') {
+            $query->orderBy('created_at', $this->sortDirection);
+        } elseif ($this->sortBy === 'score') {
+            // Sort by correct answers (descending), then by time (ascending)
+            if ($this->sortDirection === 'desc') {
+                $query->orderBy('correct_count', 'desc')
+                    ->orderBy('time_taken_seconds', 'asc');
+            } else {
+                $query->orderBy('correct_count', 'asc')
+                    ->orderBy('time_taken_seconds', 'desc');
+            }
+        }
+
+        return $query->paginate(10);
     }
 
     /**
@@ -104,15 +167,86 @@ new class extends Component {
         <flux:card>
             <flux:heading size="lg" class="mb-4">All Quiz Attempts</flux:heading>
 
-            @if ($this->results->total() === 0)
-                <div class="text-center py-12">
-                    <div class="text-6xl mb-4">+</div>
-                    <flux:text class="text-zinc-500">No quiz attempts yet!</flux:text>
-                    <div class="mt-4">
-                        <flux:button href="{{ route('home') }}" variant="primary">
-                            Take Your First Quiz
+            {{-- Filters --}}
+            <div class="mb-6 space-y-4">
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                    {{-- Search --}}
+                    <flux:input
+                        wire:model.live.debounce.300ms="search"
+                        placeholder="Search by player name..."
+                        icon="magnifying-glass"
+                    />
+
+                    {{-- Operation Filter --}}
+                    <flux:select wire:model.live="operationFilter" placeholder="All Operations">
+                        <option value="">All Operations</option>
+                        @foreach (App\Enums\Operation::cases() as $operation)
+                            <option value="{{ $operation->value }}">{{ $operation->symbol() }} {{ $operation->label() }}</option>
+                        @endforeach
+                    </flux:select>
+
+                    {{-- Sort By --}}
+                    <flux:select wire:model.live="sortBy">
+                        <option value="date">Sort by Date</option>
+                        <option value="score">Sort by Score</option>
+                    </flux:select>
+
+                    {{-- Sort Direction --}}
+                    <flux:select wire:model.live="sortDirection">
+                        <option value="desc">{{ $sortBy === 'date' ? 'Newest First' : 'Best First' }}</option>
+                        <option value="asc">{{ $sortBy === 'date' ? 'Oldest First' : 'Worst First' }}</option>
+                    </flux:select>
+                </div>
+
+                {{-- Active Filters & Clear Button --}}
+                @if ($search !== '' || $operationFilter !== '' || $sortBy !== 'date' || $sortDirection !== 'desc')
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <flux:text size="sm" class="text-zinc-500">Active filters:</flux:text>
+
+                        @if ($search !== '')
+                            <flux:badge color="blue">
+                                Search: "{{ $search }}"
+                            </flux:badge>
+                        @endif
+
+                        @if ($operationFilter !== '')
+                            <flux:badge color="purple">
+                                {{ App\Enums\Operation::from($operationFilter)->label() }}
+                            </flux:badge>
+                        @endif
+
+                        @if ($sortBy !== 'date' || $sortDirection !== 'desc')
+                            <flux:badge color="green">
+                                {{ $sortBy === 'date' ? 'Date' : 'Score' }} ({{ $sortDirection === 'desc' ? 'High to Low' : 'Low to High' }})
+                            </flux:badge>
+                        @endif
+
+                        <flux:button wire:click="clearFilters" variant="ghost" size="sm">
+                            Clear All Filters
                         </flux:button>
                     </div>
+                @endif
+            </div>
+
+            @if ($this->results->total() === 0)
+                <div class="text-center py-12">
+                    @if ($search !== '' || $operationFilter !== '')
+                        <div class="text-6xl mb-4">🔍</div>
+                        <flux:text class="text-zinc-500">No results found matching your filters.</flux:text>
+                        <div class="mt-4">
+                            <flux:button wire:click="clearFilters" variant="primary">
+                                Clear Filters
+                            </flux:button>
+                        </div>
+                    @else
+                        <div class="text-6xl mb-4">+</div>
+                        <flux:text class="text-zinc-500">No quiz attempts yet!</flux:text>
+                        <div class="mt-4">
+                            <flux:button href="{{ route('home') }}" variant="primary">
+                                Take Your First Quiz
+                            </flux:button>
+                        </div>
+                    @endif
                 </div>
             @else
                 <div class="overflow-x-auto">
